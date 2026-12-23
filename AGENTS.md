@@ -52,6 +52,7 @@ You cannot turn the microphone on. Only the user can, with the shortcut, the ico
 | Symptom | What to do |
 |---|---|
 | A permission looks on in System Settings but doctor says `missing` | Common after an update, because the app's signature changed. Run `node mcp/cli.mjs setup --ask-again` and have the user turn it on again |
+| Cosmos Vision is not in the permission list | Press **+** in that pane and choose `build/Cosmos Vision.app` in the install folder. Command + Shift + G lets the user paste the path |
 | It hears but does nothing | Read the end of `~/Library/Logs/CosmosVision/brain.log`; check `claude auth status` |
 | Sentences are cut | Raise `silence_ms` |
 | It hears nothing | Check `microphone` in the settings and that the icon shows it is listening |

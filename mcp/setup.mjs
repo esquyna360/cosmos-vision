@@ -10,9 +10,10 @@ const app = `${root}build/Cosmos Vision.app`;
 const serverScript = `${root}mcp/server.js`;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const ifNotListed = `If it is not in the list, press "+" and choose ${app} (Command + Shift + G lets you paste the path).`;
 const human = {
-  accessibility: 'The user must turn on "Cosmos Vision" in System Settings > Privacy & Security > Accessibility. The pane is open.',
-  screen_recording: 'The user must turn on "Cosmos Vision" in System Settings > Privacy & Security > Screen & System Audio Recording. The pane is open. Any "Quit & Reopen" button is safe to press.',
+  accessibility: 'The user must turn on "Cosmos Vision" in System Settings > Privacy & Security > Accessibility. The pane is open. ' + ifNotListed,
+  screen_recording: 'The user must turn on "Cosmos Vision" in System Settings > Privacy & Security > Screen & System Audio Recording. The pane is open. Any "Quit & Reopen" button is safe to press. ' + ifNotListed,
   microphone: 'The user must press Allow in the microphone dialog, or turn on "Cosmos Vision" in System Settings > Privacy & Security > Microphone.',
   voice_model: 'Nothing to do: the voice model is downloading (~600 MB). Run setup again to keep waiting.'
 };
