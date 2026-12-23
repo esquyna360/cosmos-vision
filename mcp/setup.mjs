@@ -124,6 +124,7 @@ export async function setup(options) {
   await (await appState() ?? openApp());
   const language = valueOf('--language');
   if (language) await ask('config', { set: { language } });
+  await ask('setup', { ask: 'voice_model' });
   for (const name of order) {
     if (await waitFor(name, deadline)) continue;
     console.log(`\nWaiting for: ${name}. When it is done, run again: node mcp/cli.mjs setup`);

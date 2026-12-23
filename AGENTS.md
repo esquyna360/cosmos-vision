@@ -18,7 +18,7 @@ Someone asked you to install, set up, fix or change Cosmos Vision. Talk to them 
    If `node` is not found, use `.runtime/node/bin/node`.
    - Before you run it, tell the user what will appear: **Accessibility** and **Screen Recording** are switches in System Settings, **Microphone** is a dialog. macOS does not let any program turn these on, so do not try to click them or edit the permissions database.
    - Exit code 2 means it is still waiting. Tell the user the one thing that is missing and run the same command again. It continues from where it stopped.
-   - The voice model (~600 MB) downloads in the last step.
+   - The voice model (~600 MB) downloads in the background while the user grants the permissions.
 4. Ask whether they want Claude Code to control the Mac too. If yes: `node mcp/cli.mjs setup --tools`. It takes effect in new Claude Code sessions.
 5. Ask about preferences and apply them (next section).
 6. Check with `node mcp/cli.mjs doctor`. Done means `"ready": true`. Then ask the user to press **Control + Option + Space** and say something harmless, such as "which app is open?".
