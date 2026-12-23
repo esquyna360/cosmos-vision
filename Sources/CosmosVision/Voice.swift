@@ -251,16 +251,23 @@ final class Voice {
         loudTicks = 0
     }
 
+    private func trackVoice() {
+        guard VoiceDetector.shared.ready else { return trackLoudness() }
+        guard VoiceDetector.shared.lastVoice > lastLoud else { return }
+        lastLoud = VoiceDetector.shared.lastVoice
+        loudTicks = 2
+    }
+
     private func trackLoudness() {
         noiseFloor = level < noiseFloor ? max(level, 0.0005) : noiseFloor * 1.01
-        guard level > max(0.003, noiseFloor * 3) else { loudTicks = 0; return }
+        guard level > max(0.003, noiseFloor * 1.8) else { loudTicks = 0; return }
         loudTicks += 1
         lastLoud = now()
     }
 
     private func updateCaption() {
         guard captioning, !finishing else { return }
-        trackLoudness()
+        trackVoice()
         if loudTicks >= 2 && !Whisper.shared.hearingSpeech { Whisper.shared.speechBegan(lookback: 1) }
         guard Whisper.shared.hearingSpeech else { return }
         let quiet = now() - lastLoud
@@ -368,7 +375,7 @@ final class Voice {
     }
 
     func status() -> JSON {
-        ["last_error": lastError, "buffers": buffersSeen, "max_gap_ms": Int(maxGap), "config_changes": configChanges, "sample_info": sampleInfo, "raw_peak": rawPeak, "tap_format": tapFormat, "engine_running": engine.isRunning, "input": Voice.inputName(), "inputs": Voice.inputs().map(\.name), "chosen": Voice.chosenUID ?? "padrão", "level": Double(level), "peak": Double(peak), "listening": listening, "speech": SFSpeechRecognizer.authorizationStatus().rawValue,
+        ["last_error": lastError, "buffers": buffersSeen, "max_gap_ms": Int(maxGap), "config_changes": configChanges, "sample_info": sampleInfo, "raw_peak": rawPeak, "tap_format": tapFormat, "engine_running": engine.isRunning, "input": Voice.inputName(), "inputs": Voice.inputs().map(\.name), "chosen": Voice.chosenUID ?? "padrão", "level": Double(level), "peak": Double(peak), "listening": listening, "voice_detector": VoiceDetector.shared.ready, "voice_probability": Double(VoiceDetector.shared.probability), "speech": SFSpeechRecognizer.authorizationStatus().rawValue,
          "microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue,
          "on_device": recognizer?.supportsOnDeviceRecognition ?? false]
     }
@@ -438,6 +445,7 @@ final class Voice {
         let format = AVAudioFormat(standardFormatWithSampleRate: hardware.sampleRate, channels: 1) ?? input.outputFormat(forBus: 0)
         tapFormat = "\(Int(format.sampleRate)) Hz, \(format.channelCount) ch (hardware \(Int(hardware.sampleRate)))"
         buffersSeen = 0
+        VoiceDetector.shared.reset()
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let self else { return }
@@ -644,6 +652,7 @@ final class Voice {
             self.replay = Replay()
             if Settings.whisper { await withCheckedContinuation { go in Parakeet.shared.load { _ in go.resume() } } }
             self.modern = self.captioning ? nil : await self.makeModern()
+            VoiceDetector.shared.reset()
             self.listening = true
             self.silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.checkSilence() }
             opened.signal()

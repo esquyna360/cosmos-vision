@@ -28,6 +28,7 @@ final class Parakeet {
                 let models = try await AsrModels.downloadAndLoad(version: .ultra)
                 let manager = AsrManager(config: .default, models: models)
                 _ = try await Parakeet.text(of: [Float](repeating: 0, count: 16000), with: manager)
+                await VoiceDetector.shared.load()
                 await MainActor.run {
                     self.manager = manager
                     self.finishLoading()

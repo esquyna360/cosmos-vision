@@ -70,6 +70,7 @@ final class Whisper {
     func record(_ buffer: AVAudioPCMBuffer) {
         guard Settings.whisper, let converted = convert(buffer), let data = converted.floatChannelData?[0] else { return }
         let count = Int(converted.frameLength)
+        VoiceDetector.shared.feed(Array(UnsafeBufferPointer(start: data, count: count)))
         lock.lock()
         samples.append(contentsOf: UnsafeBufferPointer(start: data, count: count))
         let limit = Int(Whisper.sampleRate * 40)

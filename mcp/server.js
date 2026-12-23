@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { DeskClient } from './client.js';
 
 const desk = new DeskClient();
-const server = new McpServer({ name: 'cosmos-vision', version: '0.2.1' });
+const server = new McpServer({ name: 'cosmos-vision', version: '0.2.2' });
 
 const text = (value) => ({ content: [{ type: 'text', text: value }] });
 const fail = (error) => ({ content: [{ type: 'text', text: `Erro: ${error.message}` }], isError: true });

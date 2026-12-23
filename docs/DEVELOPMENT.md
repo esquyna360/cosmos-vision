@@ -22,6 +22,7 @@ To publish, push a tag `vX.Y.Z`. GitHub Actions runs `scripts/package-app.sh` an
   - `Input.swift`: mouse and keyboard events.
   - `Agent.swift`: the commands. `Server.swift`: the local socket (0600, one JSON per line).
   - `Voice.swift`, `Parakeet.swift`: listening. The live text shows only words confirmed by two readings in a row, and a sentence ends when the text stops changing. `ModernSpeech.swift` (Apple) and `Whisper.swift` are the fallback.
+  - `VoiceDetector.swift`: tells speech from room noise (Silero), which starts and holds a sentence.
   - `SpokenLanguage.swift`: interface language and texts. `Setup.swift`: permission report.
   - `Halt.swift`: Esc twice. `Brain.swift`: starts, restarts and stops the brain.
   - `FloatingIcon.swift`, `Overlay.swift`: what appears on the screen.
