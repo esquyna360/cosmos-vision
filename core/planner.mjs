@@ -4,9 +4,10 @@ import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
 import { parseTree, candidates } from './elements.mjs';
 import { resolveRoute, sessionArgs } from './models.mjs';
+import { personalPreferences } from './personal.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const systemPrompt = readFileSync(`${here}planner.md`, 'utf8');
+const systemPrompt = readFileSync(`${here}planner.md`, 'utf8') + personalPreferences;
 const recycleAfter = 9;
 const poolSize = 2;
 const warmAttempts = 4;

@@ -1,16 +1,15 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DeskClient } from '../mcp/client.js';
 import { runPlan, warmPlanner } from '../core/planner.mjs';
 import { resolveRoute, sessionArgs } from '../core/models.mjs';
 import { mcpConfig } from '../core/mcp-config.mjs';
+import { personalPreferences } from '../core/personal.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const personalFile = `${here}pessoal.md`;
-const personal = existsSync(personalFile) ? `\n\nPreferências do usuário:\n${readFileSync(personalFile, 'utf8')}` : '';
-const prompt = readFileSync(`${here}prompt.md`, 'utf8') + personal;
+const prompt = readFileSync(`${here}prompt.md`, 'utf8') + personalPreferences;
 const desk = new DeskClient();
 const poll = new DeskClient();
 const sessions = new Map();
