@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+build/
+node_modules/
+models/
+.runtime/
+.env
+.env.*
+voice/pessoal.md
+*.wav
+*.log

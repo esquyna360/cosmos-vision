@@ -1,0 +1,17 @@
+{
+  "name": "cosmos-vision",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./scripts/build-app.sh",
+    "start": "open 'build/Cosmos Vision.app'",
+    "mcp": "node mcp/server.js",
+    "bench": "node bench/bench.mjs",
+    "voice": "node voice/brain.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
