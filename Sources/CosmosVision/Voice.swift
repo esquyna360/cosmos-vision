@@ -7,7 +7,7 @@ import AudioToolbox
 final class Voice {
     static let shared = Voice()
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "pt-BR"))
+    private lazy var recognizer = Voice.makeRecognizer()
     private var engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -29,7 +29,21 @@ final class Voice {
 
     static let silence = 0.85
     static let captionSettleMs = 550.0
-    static let stopWords = ["para", "pare", "parar", "cancela", "cancelar", "stop", "chega"]
+    static let voiceTailMs = 350.0
+    static let stopWords: Set<String> = ["para", "pare", "parar", "cancela", "cancelar", "chega"]
+    static let shortStopWords: Set<String> = ["stop", "cancel", "basta", "detente", "detén", "deten"]
+    static let afterShortStop: Set<String> = ["it", "that", "this", "now", "please", "everything", "all", "eso", "esto", "todo", "ya", "ahora", "por"]
+    static let pointingWords: Set<String> = ["click", "press", "tap", "clica", "clicar", "clique", "aperta", "aperte", "haz", "clic", "pulsa", "presiona"]
+
+    private static func makeRecognizer() -> SFSpeechRecognizer? {
+        SpokenLanguage.current.speechLocales.lazy.compactMap(SFSpeechRecognizer.init(locale:)).first
+    }
+
+    func languageChanged() {
+        recognizer = Voice.makeRecognizer()
+        restartIfListening()
+        onChange?()
+    }
 
     static let handOnly = "o microfone só liga pela mão do usuário: ⌃⌥Espaço, clique no ícone ou menu do app"
     private var wanted = false
@@ -39,7 +53,7 @@ final class Voice {
 
     func iconClicked() {
         if !wanted, Settings.voiceMode == "segurar" {
-            Overlay.shared.say("Segure ⌃⌥Espaço para falar.", status: "voz desligada")
+            Overlay.shared.say(localized("Segure ⌃⌥Espaço para falar.", "Hold ⌃⌥Space to talk.", "Mantén ⌃⌥Espacio para hablar."), status: localized("voz desligada", "voice off", "voz apagada"))
             return
         }
         toggle()
@@ -47,7 +61,7 @@ final class Voice {
 
     var hasPendingSpeech: Bool {
         lock.lock(); defer { lock.unlock() }
-        return !queue.isEmpty || !partial.isEmpty || finishing
+        return !queue.isEmpty || hearing || finishing
     }
 
     func dropEverything() {
@@ -55,8 +69,10 @@ final class Voice {
         queue = [["text": "Esc Esc", "interrupt": true, "at": Date().timeIntervalSince1970]]
         lock.unlock()
         available.signal()
-        if listening, !finishing, !partial.isEmpty { finish(discarding: true) }
+        if listening, !finishing, hearing { finish(discarding: true) }
     }
+
+    private var hearing: Bool { !partial.isEmpty || !caption.shown.isEmpty }
 
     private var holding = false
 
@@ -91,40 +107,48 @@ final class Voice {
     func start() {
         guard !listening, !wanted else { return }
         wanted = true
-        requestPermissions { [weak self] granted in
+        chooseEngine { [weak self] in
             guard let self, self.wanted else { return }
-            guard granted else {
-                self.wanted = false
-                Overlay.shared.say("Preciso de acesso ao microfone e ao reconhecimento de fala.", status: "voz")
-                return
-            }
-            Task { @MainActor in
-                let modern = Settings.speechEngine == "novo" ? await self.makeModern() : nil
-                guard !self.listening else { return }
-                self.modern = modern
-                guard self.wanted else { return self.stopModern() }
-                do {
-                    self.engineRunning = modern == nil ? "antigo" : "novo"
-                    self.loadTranscriber()
-                    try self.beginAudio()
-                    self.listening = true
-                    if modern == nil { self.beginRecognition() }
-                    self.silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.checkSilence() }
-                    Overlay.shared.say("Pode falar. Estou ouvindo pelo \(Voice.inputName()), motor \(self.engineRunning).", status: "ouvindo")
-                    self.onChange?()
-                } catch {
+            self.requestPermissions { granted in
+                guard self.wanted else { return }
+                guard granted else {
                     self.wanted = false
-                    self.lastError = "\(error)"
-                    self.stopModern()
-                    Overlay.shared.say("Não consegui abrir o microfone: \(error.localizedDescription)", status: "voz")
+                    Overlay.shared.say(localized("Preciso de acesso ao microfone.", "I need access to the microphone.", "Necesito acceso al micrófono."), status: localized("voz", "voice", "voz"))
+                    return
                 }
+                Task { @MainActor in await self.open() }
             }
         }
     }
 
-    private func loadTranscriber() {
-        guard Settings.whisper else { return }
-        Parakeet.shared.load { Whisper.shared.ensureServer() }
+    private func chooseEngine(_ done: @escaping () -> Void) {
+        guard Settings.whisper, !Parakeet.shared.ready else { return done() }
+        Overlay.shared.say(localized("Preparando a voz. Na primeira vez, baixa ~600 MB.", "Preparing the voice. The first time it downloads ~600 MB.", "Preparando la voz. La primera vez descarga ~600 MB."), status: localized("voz", "voice", "voz"))
+        Parakeet.shared.load { ready in
+            if !ready { Whisper.shared.ensureServer() }
+            done()
+        }
+    }
+
+    @MainActor private func open() async {
+        let modern = !captioning && Settings.speechEngine == "novo" ? await makeModern() : nil
+        guard !listening else { return }
+        self.modern = modern
+        guard wanted else { return stopModern() }
+        do {
+            engineRunning = captioning ? "parakeet" : modern == nil ? "antigo" : "novo"
+            try beginAudio()
+            listening = true
+            if !captioning && modern == nil { beginRecognition() }
+            silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.checkSilence() }
+            Overlay.shared.say(localized("Pode falar. Estou ouvindo pelo \(Voice.inputName()).", "Go ahead. Listening on \(Voice.inputName()).", "Puedes hablar. Escucho por \(Voice.inputName())."), status: localized("ouvindo", "listening", "escuchando"))
+            onChange?()
+        } catch {
+            wanted = false
+            lastError = "\(error)"
+            stopModern()
+            Overlay.shared.say(localized("Não consegui abrir o microfone: \(error.localizedDescription)", "Could not open the microphone: \(error.localizedDescription)", "No pude abrir el micrófono: \(error.localizedDescription)"), status: localized("voz", "voice", "voz"))
+        }
     }
 
     func stop() {
@@ -142,7 +166,7 @@ final class Voice {
         stopModern()
         engineRunning = "nenhum"
         partial = ""
-        Overlay.shared.say("Parei de ouvir.", status: "voz desligada")
+        Overlay.shared.say(localized("Parei de ouvir.", "Stopped listening.", "Dejé de escuchar."), status: localized("voz desligada", "voice off", "voz apagada"))
         onChange?()
     }
 
@@ -175,7 +199,7 @@ final class Voice {
             try await modern.start(words: words)
             return modern
         } catch {
-            Overlay.shared.say("Motor novo indisponível (\(error.localizedDescription)). Usando o antigo.", status: "voz")
+            Overlay.shared.say(localized("Motor novo indisponível (\(error.localizedDescription)). Usando o antigo.", "New engine unavailable (\(error.localizedDescription)). Using the old one.", "Motor nuevo no disponible (\(error.localizedDescription)). Uso el antiguo."), status: localized("voz", "voice", "voz"))
             return nil
         }
     }
@@ -197,7 +221,7 @@ final class Voice {
             appleHeardSpeech = true
             Whisper.shared.speechBegan(lookback: 3)
         }
-        if !captioning { show(text) }
+        show(text)
     }
 
     private var captioning: Bool { Settings.whisper && Parakeet.shared.ready }
@@ -237,14 +261,10 @@ final class Voice {
     private func updateCaption() {
         guard captioning, !finishing else { return }
         trackLoudness()
-        if loudTicks >= 2 && !Whisper.shared.hearingSpeech { Whisper.shared.speechBegan(lookback: 0.6) }
+        if loudTicks >= 2 && !Whisper.shared.hearingSpeech { Whisper.shared.speechBegan(lookback: 1) }
         guard Whisper.shared.hearingSpeech else { return }
         let quiet = now() - lastLoud
-        if partial.isEmpty && quiet > 2000 {
-            if !caption.shown.isEmpty { Overlay.shared.unhear() }
-            forgetSpeech()
-            return
-        }
+        if caption.shown.isEmpty && quiet > 2000 { return forgetSpeech() }
         guard quiet < 700, !captionBusy, now() - captionAt >= 240 else { return }
         captionBusy = true
         captionAt = now()
@@ -264,7 +284,8 @@ final class Voice {
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
     }
 
-    static let dangling: Set<String> = ["o", "a", "os", "as", "do", "da", "dos", "das", "no", "na", "nos", "nas", "de", "em", "pro", "pra", "para", "com", "e", "que", "um", "uma", "ao", "pelo", "pela", "canal", "conversa", "aba", "pasta", "arquivo", "tipo", "mais", "menos"]
+    static let dangling: Set<String> = ["o", "a", "os", "as", "do", "da", "dos", "das", "no", "na", "nos", "nas", "de", "em", "pro", "pra", "para", "com", "e", "que", "um", "uma", "ao", "pelo", "pela", "canal", "conversa", "aba", "pasta", "arquivo", "tipo", "mais", "menos",
+                                       "the", "to", "of", "and", "with", "my", "for", "el", "la", "los", "las", "del", "al", "y", "en", "con", "por", "una", "mi"]
 
     static func silenceLimit(_ text: String) -> Double {
         let base = Double(Settings.silenceMs)
@@ -353,9 +374,12 @@ final class Voice {
     }
 
     private func requestPermissions(_ done: @escaping (Bool) -> Void) {
-        SFSpeechRecognizer.requestAuthorization { speech in
-            AVCaptureDevice.requestAccess(for: .audio) { mic in
-                DispatchQueue.main.async { done(speech == .authorized && mic) }
+        AVCaptureDevice.requestAccess(for: .audio) { mic in
+            DispatchQueue.main.async {
+                guard mic, !self.captioning else { return done(mic) }
+                SFSpeechRecognizer.requestAuthorization { speech in
+                    DispatchQueue.main.async { done(speech == .authorized) }
+                }
             }
         }
     }
@@ -380,7 +404,7 @@ final class Voice {
         engine.stop()
         do { try beginAudio() } catch {
             self.lastError = "\(error)"
-            Overlay.shared.say("Não consegui reabrir o microfone: \(error.localizedDescription)", status: "voz")
+            Overlay.shared.say(localized("Não consegui reabrir o microfone: \(error.localizedDescription)", "Could not reopen the microphone: \(error.localizedDescription)", "No pude reabrir el micrófono: \(error.localizedDescription)"), status: localized("voz", "voice", "voz"))
         }
     }
 
@@ -485,11 +509,21 @@ final class Voice {
 
     private func checkSilence() {
         releaseIfKeyIsUp()
-        updateCaption()
+        if captioning { return finishCaptionWhenQuiet() }
         guard listening, !finishing, !partial.isEmpty else { return }
         let quiet = now() - lastChange
-        if !captioning, quiet > 450, guess?.changedAt != lastChange { startGuess() }
-        guard quiet > Voice.silenceLimit(partial), now() - caption.lastChange > Voice.captionSettleMs else { return }
+        if quiet > 450, guess?.changedAt != lastChange { startGuess() }
+        guard quiet > Voice.silenceLimit(partial) else { return }
+        finish()
+    }
+
+    private func finishCaptionWhenQuiet() {
+        updateCaption()
+        guard listening, !finishing, !caption.shown.isEmpty else { return }
+        let quiet = now() - caption.lastChange
+        let limit = max(Voice.silenceLimit(caption.latest), Voice.captionSettleMs)
+        let stillTalking = now() - lastLoud < Voice.voiceTailMs
+        guard quiet > (stillTalking ? limit * 3 : limit) else { return }
         finish()
     }
 
@@ -515,10 +549,12 @@ final class Voice {
 
     private func finish(discarding: Bool = false) {
         let turn = discarding ? nil : Halt.generation
-        let waited = now() - lastChange
+        let live = caption.latest
+        let waited = now() - (captioning ? caption.lastChange : lastChange)
         if guess?.changedAt != lastChange { guess = nil }
         let careful = CarefulTranscript(clip: Whisper.shared.takeUtterance(), enabled: captioning)
         resetCaption()
+        if captioning { return refine(live, turn: turn, with: careful, engine: "parakeet", silenceMs: waited, finalizeMs: 0) }
         if #available(macOS 26.0, *), let modern = modern as? ModernSpeech {
             finishing = true
             modern.finish { [weak self] text, finalizeMs in
@@ -542,7 +578,7 @@ final class Voice {
         if careful.enabled {
             careful.whenDone { [weak self] better in
                 guard turn == Halt.generation else { return }
-                self?.enqueue(better ?? text, engine: better == nil ? engine : "parakeet", silenceMs: silenceMs, finalizeMs: finalizeMs, apple: better == nil ? nil : text)
+                self?.enqueue(better ?? text, engine: engine, silenceMs: silenceMs, finalizeMs: finalizeMs)
             }
             return
         }
@@ -580,7 +616,10 @@ final class Voice {
 
     static func isStopCommand(_ text: String) -> Bool {
         let words = text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init)
-        guard words.count <= 3 else { return false }
+        guard words.count <= 3, pointingWords.isDisjoint(with: words) else { return false }
+        if let index = words.firstIndex(where: shortStopWords.contains) {
+            return index == words.count - 1 || (index == 0 && afterShortStop.contains(words[1]))
+        }
         return words.indices.contains { index in
             guard stopWords.contains(words[index]) else { return false }
             guard words[index] == "para" else { return true }
@@ -603,9 +642,8 @@ final class Voice {
         let opened = DispatchSemaphore(value: 0)
         Task { @MainActor in
             self.replay = Replay()
-            self.modern = await self.makeModern()
-            self.loadTranscriber()
-            for _ in 0..<600 where !Parakeet.shared.ready && Parakeet.shared.failure.isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
+            if Settings.whisper { await withCheckedContinuation { go in Parakeet.shared.load { _ in go.resume() } } }
+            self.modern = self.captioning ? nil : await self.makeModern()
             self.listening = true
             self.silenceTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.checkSilence() }
             opened.signal()

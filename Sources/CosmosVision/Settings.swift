@@ -25,6 +25,11 @@ enum Settings {
         set { if efforts.contains(newValue) { store.set(newValue, forKey: "effort") } }
     }
 
+    static var language: String {
+        get { store.string(forKey: "language") ?? "auto" }
+        set { if SpokenLanguage.choices.contains(newValue) { store.set(newValue, forKey: "language") } }
+    }
+
     static var effects: Bool {
         get { store.object(forKey: "effects") as? Bool ?? true }
         set { store.set(newValue, forKey: "effects") }
@@ -67,7 +72,7 @@ enum Settings {
     }
 
     static func snapshot() -> JSON {
-        ["panel": panel, "hud_scale": hudScale, "silence_ms": silenceMs, "model": model, "effort": effort, "effects": effects,
+        ["language": language, "language_in_use": SpokenLanguage.current.rawValue, "panel": panel, "hud_scale": hudScale, "silence_ms": silenceMs, "model": model, "effort": effort, "effects": effects,
          "speech_engine": speechEngine, "engine_running": Voice.shared.engineRunning, "adaptive_silence": adaptiveSilence, "whisper": whisper, "whisper_running": Whisper.shared.running, "parakeet_ready": Parakeet.shared.ready, "voice_mode": voiceMode,
          "listening": Voice.shared.listening, "microphone": Voice.inputName(), "microphones": Voice.inputs().map(\.name)]
     }
@@ -83,6 +88,13 @@ enum Settings {
                 guard let name = (value as? String)?.lowercased().replacingOccurrences(of: "í", with: "i"), panels.contains(name) else { throw AgentError("panel: icone ou completo") }
                 panel = name
                 Overlay.shared.refreshPanel()
+            case "language":
+                guard let name = (value as? String)?.lowercased(), SpokenLanguage.choices.contains(name) else { throw AgentError("language: \(SpokenLanguage.choices.joined(separator: ", "))") }
+                language = name
+                DispatchQueue.main.async {
+                    Whisper.shared.stopServer()
+                    Voice.shared.languageChanged()
+                }
             case "voice_mode":
                 guard let name = (value as? String)?.lowercased(), voiceModes.contains(name) else { throw AgentError("voice_mode: \(voiceModes.joined(separator: ", "))") }
                 voiceMode = name
@@ -129,7 +141,7 @@ enum Settings {
                     DispatchQueue.main.async { Voice.shared.choose(uid: input.uid) }
                 }
             default:
-                throw AgentError("configuração desconhecida: \(key). Opções: panel, hud_scale, silence_ms, model, effort, effects, listening, microphone, speech_engine, adaptive_silence")
+                throw AgentError("configuração desconhecida: \(key). Opções: language, panel, hud_scale, silence_ms, model, effort, effects, listening, microphone, speech_engine, adaptive_silence")
             }
         }
         NotificationCenter.default.post(name: .settingsChanged, object: nil)

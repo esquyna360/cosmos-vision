@@ -158,7 +158,7 @@ final class OverlayWindow: NSWindow {
         pill.addSublayer(pillDot)
         pill.addSublayer(pillText)
         root.addSublayer(pill)
-        layoutPill("agente no controle")
+        layoutPill(localized("agente no controle", "agent in control", "agente en control"))
     }
 
     func setCompact(_ compact: Bool) {
@@ -555,7 +555,7 @@ final class Overlay {
     private var typingTarget = ""
     private var typed = 0
     private var hudScreen: OverlayWindow?
-    private var statusText = "agente no controle"
+    private var statusText = localized("agente no controle", "agent in control", "agente en control")
     private let idleSeconds = 7.0
     private var lastAction = -1.0e9
     private let actionLingerMs = 2500.0
@@ -659,7 +659,7 @@ final class Overlay {
         touch()
         DispatchQueue.main.async {
             if self.heardFinal {
-                self.spoken.append("você: " + self.typingTarget.dropFirst(2))
+                self.spoken.append(localized("você: ", "you: ", "tú: ") + self.typingTarget.dropFirst(2))
             } else if !self.typingTarget.isEmpty && self.typingTarget != "…" && !self.typingTarget.hasPrefix("🎙") {
                 self.spoken.append(self.typingTarget)
             }
@@ -686,21 +686,12 @@ final class Overlay {
         guard visible else { return }
         touch()
         DispatchQueue.main.async {
-            self.statusText = "ouvindo"
-            self.windows.forEach { $0.setPill("ouvindo") }
+            self.statusText = localized("ouvindo", "listening", "escuchando")
+            self.windows.forEach { $0.setPill(localized("ouvindo", "listening", "escuchando")) }
             self.heardFinal = false
             self.typingTarget = "🎙 " + text
             self.typed = self.typingTarget.count
             FloatingIcon.shared.heardSpeech()
-            self.renderCompact()
-        }
-    }
-
-    func unhear() {
-        DispatchQueue.main.async {
-            guard !self.heardFinal, self.typingTarget.hasPrefix("🎙") else { return }
-            self.typingTarget = ""
-            self.typed = 0
             self.renderCompact()
         }
     }
@@ -713,8 +704,8 @@ final class Overlay {
             self.typed = self.typingTarget.count
             self.heardFinal = true
             self.renderCompact()
-            self.statusText = "pensando"
-            self.windows.forEach { $0.setPill("pensando") }
+            self.statusText = localized("pensando", "thinking", "pensando")
+            self.windows.forEach { $0.setPill(localized("pensando", "thinking", "pensando")) }
         }
     }
 
@@ -952,7 +943,7 @@ final class Overlay {
         if busyLabel != nil, now() - busySince > 90_000 {
             busyLabel = nil
             FloatingIcon.shared.setBusy(false)
-            statusText = "sem resposta"
+            statusText = localized("sem resposta", "no answer", "sin respuesta")
             windows.forEach { $0.setPill(statusText) }
         }
         if let busyLabel {

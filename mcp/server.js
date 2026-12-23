@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { DeskClient } from './client.js';
 
 const desk = new DeskClient();
-const server = new McpServer({ name: 'cosmos-vision', version: '0.1.0' });
+const server = new McpServer({ name: 'cosmos-vision', version: '0.2.0' });
 
 const text = (value) => ({ content: [{ type: 'text', text: value }] });
 const fail = (error) => ({ content: [{ type: 'text', text: `Erro: ${error.message}` }], isError: true });
@@ -118,7 +118,7 @@ server.registerTool('desktop_act', {
 
 server.registerTool('desktop_intent', {
   description: [
-    'Caminho rápido: executa um pedido em linguagem natural (português) direto na tela. Um planejador Sonnet 5.6 vê a imagem da janela, a árvore da tela e as abas, e executa os passos enquanto responde (~1–2 s), sem você precisar ler a árvore.',
+    'Caminho rápido: executa um pedido em linguagem natural (português, inglês ou espanhol) direto na tela. Um planejador Sonnet 5.6 vê a imagem da janela, a árvore da tela e as abas, e executa os passos enquanto responde (~1–2 s), sem você precisar ler a árvore.',
     'Resolve sozinho: clicar em algo visível pelo nome, abrir item com clique duplo, digitar um trecho do pedido num campo e confirmar, abrir app, abrir pasta ou arquivo do disco pelo nome, abrir site, pesquisar na web, atalhos (voltar, Esc, Enter, nova aba), rolar, e encadear até 6 desses passos.',
     'Use primeiro para navegação e cliques. Se voltar status fallback ou parcial, continue você mesmo com as outras ferramentas a partir da tela atual (os passos feitos estão listados). Não envia, não apaga, não escreve texto que não esteja no pedido.'
   ].join(' '),
@@ -161,7 +161,7 @@ server.registerTool('desktop_windows', {
 });
 
 server.registerTool('desktop_config', {
-  description: 'Lê ou muda a configuração do próprio Cosmos Vision. Sem set, devolve a configuração atual. Chaves de set: panel (icone: só um ícone flutuante com balão curto, padrão; completo: painel grande com borda na tela), hud_scale (0.55 a 1.4, tamanho do painel; 0.8 é o padrão; só vale no painel completo), silence_ms (pausa que fecha uma frase falada, 500 a 2500), model (auto, haiku, sonnet, opus: cérebro de voz; padrão sonnet = Sonnet 5.6, auto = o mesmo), effort (low, medium, high; padrão low), effects (true/false: cursor, mira e cliques desenhados na tela; não deixa nada mais rápido e não esconde o ícone), listening (só false: desliga o microfone; ligar é só pela mão do usuário), microphone (parte do nome do microfone, ou "padrão"), voice_mode (continuo: ouve tudo; palavra: só frases que começam com "Cosmos"; segurar: só enquanto ⌃⌥Espaço estiver apertado), speech_engine (novo, antigo), adaptive_silence, whisper (true/false: transcrição local precisa, ao vivo e no final, pelo Parakeet; Whisper é a reserva).',
+  description: 'Lê ou muda a configuração do próprio Cosmos Vision. Sem set, devolve a configuração atual. Chaves de set: language (idioma da voz e da interface: auto = idioma do Mac, pt, en, es), panel (icone: só um ícone flutuante com balão curto, padrão; completo: painel grande com borda na tela), hud_scale (0.55 a 1.4, tamanho do painel; 0.8 é o padrão; só vale no painel completo), silence_ms (pausa que fecha uma frase falada, 500 a 2500), model (auto, haiku, sonnet, opus: cérebro de voz; padrão sonnet = Sonnet 5.6, auto = o mesmo), effort (low, medium, high; padrão low), effects (true/false: cursor, mira e cliques desenhados na tela; não deixa nada mais rápido e não esconde o ícone), listening (só false: desliga o microfone; ligar é só pela mão do usuário), microphone (parte do nome do microfone, ou "padrão"), voice_mode (continuo: ouve tudo; palavra: só frases que começam com "Cosmos"; segurar: só enquanto ⌃⌥Espaço estiver apertado), speech_engine (novo, antigo), adaptive_silence, whisper (true/false: transcrição local precisa, ao vivo e no final, pelo Parakeet; Whisper é a reserva).',
   inputSchema: { set: z.record(z.string(), z.any()).optional() }
 }, async (args) => {
   try { const r = await desk.call('config', args); return text(JSON.stringify(r)); } catch (e) { return fail(e); }

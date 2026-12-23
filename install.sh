@@ -20,26 +20,26 @@ source_folder() {
 }
 
 check_mac() {
-  [ "$(uname -s)" = Darwin ] || fail "O Cosmos Vision só funciona no Mac."
-  [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail "Precisa de um Mac com Apple Silicon (M1 ou mais novo)."
-  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || fail "Precisa do macOS 14 ou mais novo."
+  [ "$(uname -s)" = Darwin ] || fail "Cosmos Vision only runs on a Mac."
+  [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail "It needs a Mac with Apple Silicon (M1 or newer)."
+  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || fail "It needs macOS 14 or newer."
 }
 
 check_claude() {
-  command -v claude >/dev/null || fail "Falta o Claude Code. Instale com:
+  command -v claude >/dev/null || fail "Claude Code is missing. Install it with:
   curl -fsSL https://claude.ai/install.sh | bash
-Depois rode 'claude auth login', entre com a sua assinatura e repita a instalação."
-  claude auth status </dev/null >/dev/null 2>&1 || fail "O Claude Code está sem login. Rode 'claude auth login' e repita a instalação."
+Then run 'claude auth login', sign in with your subscription and run this again."
+  claude auth status </dev/null >/dev/null 2>&1 || fail "Claude Code is not logged in. Run 'claude auth login' and run this again."
   echo "ok: $(claude --version </dev/null)"
 }
 
 fetch_release() {
   curl -fsSL "$RELEASE_URL/cosmos-vision.tar.gz" -o "$TEMP/cosmos-vision.tar.gz" &&
     curl -fsSL "$RELEASE_URL/cosmos-vision.tar.gz.sha256" -o "$TEMP/cosmos-vision.tar.gz.sha256" ||
-    fail "Não consegui baixar a última versão em $RELEASE_URL"
-  (cd "$TEMP" && shasum -a 256 -c cosmos-vision.tar.gz.sha256) || fail "O download veio corrompido. Tente de novo."
-  if [ -e "$INSTALL_DIR" ] && [ ! -f "$INSTALL_DIR/voice/brain.mjs" ]; then fail "$INSTALL_DIR já existe e não é uma instalação do Cosmos Vision."; fi
-  if [ -e "$INSTALL_DIR/.git" ]; then fail "$INSTALL_DIR é um clone do código. Rode ./install.sh dentro dele."; fi
+    fail "Could not download the latest version from $RELEASE_URL"
+  (cd "$TEMP" && shasum -a 256 -c cosmos-vision.tar.gz.sha256) || fail "The download is corrupted. Try again."
+  if [ -e "$INSTALL_DIR" ] && [ ! -f "$INSTALL_DIR/voice/brain.mjs" ]; then fail "$INSTALL_DIR already exists and is not a Cosmos Vision install."; fi
+  if [ -e "$INSTALL_DIR/.git" ]; then fail "$INSTALL_DIR is a clone of the code. Run ./install.sh inside it."; fi
   mkdir -p "$INSTALL_DIR"
   rm -rf "${INSTALL_DIR:?}/$APP"
   tar -xzf "$TEMP/cosmos-vision.tar.gz" -C "$INSTALL_DIR" --strip-components 1
@@ -51,10 +51,10 @@ node_is_recent() {
 
 install_node() {
   local package="node-$NODE_VERSION-darwin-arm64.tar.gz" site="https://nodejs.org/dist/$NODE_VERSION"
-  echo "Baixando o Node $NODE_VERSION só para esta pasta…"
+  echo "Downloading Node $NODE_VERSION for this folder only…"
   curl -fsSL "$site/$package" -o "$TEMP/$package"
   curl -fsSL "$site/SHASUMS256.txt" -o "$TEMP/SHASUMS256.txt"
-  (cd "$TEMP" && grep " $package\$" SHASUMS256.txt | shasum -a 256 -c -) || fail "O download do Node veio corrompido. Tente de novo."
+  (cd "$TEMP" && grep " $package\$" SHASUMS256.txt | shasum -a 256 -c -) || fail "The Node download is corrupted. Try again."
   rm -rf .runtime/node
   mkdir -p .runtime/node
   tar -xzf "$TEMP/$package" -C .runtime/node --strip-components 1
@@ -64,13 +64,12 @@ install_node() {
 open_app() {
   if pgrep -x CosmosVision >/dev/null; then pkill -x CosmosVision; sleep 2; fi
   open "$APP"
-  cat <<'TEXT'
-
-Pronto. Falta liberar as permissões que o Mac pede:
-  - Acessibilidade e Gravação de Tela: Ajustes > Privacidade e Segurança
-  - Microfone e Reconhecimento de Fala: na primeira vez que você falar
-Depois feche e abra o app. Para falar, aperte Control + Option + Espaço.
-TEXT
+  if [ -t 1 ]; then
+    node mcp/cli.mjs setup || true
+    echo "To let Claude Code control the Mac too: cd '$PWD' && node mcp/cli.mjs setup --tools"
+  else
+    printf '\nInstalled. Next: cd "%s" && node mcp/cli.mjs setup --wait 100\n' "$PWD"
+  fi
 }
 
 main() {
@@ -80,7 +79,7 @@ main() {
   TEMP="$(mktemp -d)"
   trap cleanup EXIT
 
-  say "1/4 Conferindo o Mac e o Claude"
+  say "1/4 Checking the Mac and Claude"
   check_mac
   check_claude
 
@@ -92,16 +91,16 @@ main() {
     fetch_release
     cd "$INSTALL_DIR"
   fi
-  codesign --verify --strict "$APP" || fail "A assinatura do app não confere."
+  codesign --verify --strict "$APP" || fail "The app signature does not match."
   echo "ok: $PWD/$APP"
 
-  say "3/4 Node e dependências"
+  say "3/4 Node and dependencies"
   node_is_recent || install_node
   echo "ok: node $(node -v)"
   npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error </dev/null
 
-  say "4/4 Abrindo"
-  if [ "${COSMOS_VISION_NO_OPEN:-}" = 1 ]; then echo "pulado"; else open_app; fi
+  say "4/4 Opening"
+  if [ "${COSMOS_VISION_NO_OPEN:-}" = 1 ]; then echo "skipped"; else open_app; fi
 }
 
 main "$@"

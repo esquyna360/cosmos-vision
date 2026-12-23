@@ -10,6 +10,9 @@ final class Agent {
     func handle(_ cmd: String, _ args: JSON) throws -> Any {
         switch cmd {
         case "status": return status()
+        case "setup":
+            if let permission = args["ask"] as? String { try Setup.ask(permission) }
+            return Setup.report()
         case "apps": return ax.listApps()
         case "read": return try read(args)
         case "look": return try look(args)
@@ -253,7 +256,7 @@ final class Agent {
         guard Accessibility.trusted else { throw AgentError("sem permissão de Acessibilidade") }
         guard let steps = args["actions"] as? [JSON], !steps.isEmpty else { throw AgentError("informe actions") }
         overlay.touchForAction()
-        overlay.status((args["status"] as? String) ?? "agente no controle")
+        overlay.status((args["status"] as? String) ?? localized("agente no controle", "agent in control", "agente en control"))
         if let line = args["say"] as? String { overlay.say(line) }
         if let appQuery = args["app"] as? String {
             let app = try ax.resolveApp(appQuery)

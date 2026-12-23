@@ -71,7 +71,7 @@ enum Halt {
         }
         Voice.shared.dropEverything()
         Overlay.shared.stop()
-        Overlay.shared.say("Parei.", status: "parado")
+        Overlay.shared.say(localized("Parei.", "Stopped.", "Me detuve."), status: localized("parado", "stopped", "detenido"))
     }
 
     static func everythingIfActive() {

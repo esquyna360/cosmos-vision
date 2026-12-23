@@ -7,6 +7,7 @@ import { runPlan, warmPlanner } from '../core/planner.mjs';
 import { resolveRoute, sessionArgs } from '../core/models.mjs';
 import { mcpConfig } from '../core/mcp-config.mjs';
 import { personalPreferences } from '../core/personal.mjs';
+import { phrase, useLanguageOf } from '../core/phrases.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const prompt = readFileSync(`${here}prompt.md`, 'utf8') + personalPreferences;
@@ -47,7 +48,7 @@ function handleEvent(session, line) {
   if (!turn) return;
   if (event.type === 'assistant') {
     for (const block of event.message?.content ?? []) {
-      if (block.type === 'tool_use') busy(`fazendo · ${block.name.replace('mcp__cosmos-vision__desktop_', '')}`);
+      if (block.type === 'tool_use') busy(`${phrase('doing')} · ${block.name.replace('mcp__cosmos-vision__desktop_', '')}`);
       if (block.type === 'tool_use' && !turn.firstTool) {
         turn.firstTool = Date.now();
         log(`  1ª ação em ${turn.firstTool - turn.at} ms (${block.name.replace('mcp__cosmos-vision__', '')})`);
@@ -62,7 +63,7 @@ function handleEvent(session, line) {
       log(`  ação concluída em ${turn.acted - turn.at} ms`);
     }
   }
-  if (event.type === 'user' && turn.firstTool) busy(`pensando · ${session.key.split('|')[0]}`);
+  if (event.type === 'user' && turn.firstTool) busy(`${phrase('thinking')} · ${session.key.split('|')[0]}`);
   if (event.type === 'result') {
     session.pending.shift();
     if (!sessions_busy()) busy(null);
@@ -70,7 +71,7 @@ function handleEvent(session, line) {
     const seconds = ((Date.now() - turn.at) / 1000).toFixed(1).replace('.', ',');
     log(`  pronto em ${seconds} s via ${session.key} (${event.num_turns} turnos): ${reply.slice(0, 140)}`);
     remember(turn.text, reply);
-    show(reply || 'Feito.', `${session.key.replace('|', ' · ')} · ${seconds} s`);
+    show(reply || phrase('done'), `${session.key.replace('|', ' · ')} · ${seconds} s`);
     turn.done?.();
   }
 }
@@ -111,11 +112,11 @@ async function handle(heard, heardAt) {
   const at = heardAt;
   const controller = new AbortController();
   current = controller;
-  busy('entendendo');
-  const route = resolveRoute(await desk.call('config', {}).catch(() => ({})));
+  busy(phrase('understanding'));
+  const route = resolveRoute(useLanguageOf(await desk.call('config', {}).catch(() => ({}))));
   let prefix = '';
   {
-    busy(`pensando · ${route.model}`);
+    busy(`${phrase('thinking')} · ${route.model}`);
     const outcome = await runPlan(desk, text, {
       voice: true,
       ...route,
@@ -141,7 +142,7 @@ async function handle(heard, heardAt) {
     log(`  ${outcome.status} (${outcome.reason ?? '-'}) → ${route.model} em ${seconds} s`);
   }
   if (controller.signal.aborted) return;
-  busy(`pensando · ${route.model}`);
+  busy(`${phrase('thinking')} · ${route.model}`);
   const session = sessionFor(route);
   const state = await screenState();
   await new Promise((resolve) => {
@@ -159,8 +160,8 @@ async function interrupt() {
   sessions.clear();
   desk.call('resume').catch(() => {});
   busy(null);
-  show('Parei.', 'parado');
-  const route = resolveRoute(await desk.call('config', {}).catch(() => ({})));
+  show(phrase('stopped'), phrase('stoppedStatus'));
+  const route = resolveRoute(useLanguageOf(await desk.call('config', {}).catch(() => ({}))));
   warmPlanner(route);
   sessionFor(route);
 }
@@ -170,7 +171,7 @@ if (process.env.COSMOS_VISION_OWNED) {
   process.stdin.resume();
 }
 
-const startRoute = resolveRoute(await desk.call('config', {}).catch(() => ({})));
+const startRoute = resolveRoute(useLanguageOf(await desk.call('config', {}).catch(() => ({}))));
 warmPlanner(startRoute);
 sessionFor(startRoute);
 log(`cérebro pronto (${startRoute.model} ${startRoute.effort})`);

@@ -10,7 +10,7 @@ final class Whisper {
     static var model: String {
         Brain.project.appendingPathComponent("models/ggml-large-v3-turbo-q5_0.bin").path
     }
-    static let hallucinations: Set<String> = ["obrigado", "obrigada", "legendas pela comunidade amara org", "tchau", "e ai", "valeu", "thank you", "you"]
+    static let hallucinations: Set<String> = ["obrigado", "obrigada", "legendas pela comunidade amara org", "tchau", "e ai", "valeu", "thank you", "you", "gracias", "thanks for watching", "subtitulos realizados por la comunidad de amara org"]
 
     private var process: Process?
     private var samples: [Float] = []
@@ -30,7 +30,7 @@ final class Whisper {
         guard Settings.whisper, available, !running else { return }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: Whisper.binary)
-        process.arguments = ["-m", Whisper.model, "-l", "pt", "--port", String(Whisper.port), "-t", "4",
+        process.arguments = ["-m", Whisper.model, "-l", Settings.language, "--port", String(Whisper.port), "-t", "4",
                              "-bs", "1", "-bo", "1", "-fa", "-nf", "-ac", "768", "-mc", "0"]
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem!
     var server: SocketServer!
     private var escape = DoubleEscape()
-    var lastActivity = "nenhuma ação ainda"
+    var lastActivity = "-"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Input.releaseHeldButtonOnTermination()
@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do {
             try server.start()
             Brain.shared.start()
+            if Settings.whisper { Parakeet.shared.loadIfDownloaded() }
             prepareAppsAsTheyComeForward()
         } catch {
             NSLog("Cosmos Vision: \(error)")
@@ -74,17 +75,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let ax = Accessibility.trusted
         let screen = ScreenReader.permitted
-        menu.addItem(withTitle: "Acessibilidade: \(ax ? "liberada" : "FALTANDO")", action: ax ? nil : #selector(openAccessibility), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Gravação de tela: \(screen ? "liberada" : "FALTANDO")", action: screen ? nil : #selector(openScreenRecording), keyEquivalent: "").target = self
+        let granted = localized("liberada", "granted", "permitida")
+        let missing = localized("FALTANDO", "MISSING", "FALTA")
+        menu.addItem(withTitle: "\(localized("Acessibilidade", "Accessibility", "Accesibilidad")): \(ax ? granted : missing)", action: ax ? nil : #selector(openAccessibility), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "\(localized("Gravação de tela", "Screen recording", "Grabación de pantalla")): \(screen ? granted : missing)", action: screen ? nil : #selector(openScreenRecording), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        let pause = menu.addItem(withTitle: agent.paused ? "Retomar agente" : "Pausar agente", action: #selector(togglePause), keyEquivalent: "p")
+        let pause = menu.addItem(withTitle: agent.paused ? localized("Retomar agente", "Resume agent", "Reanudar agente") : localized("Pausar agente", "Pause agent", "Pausar agente"), action: #selector(togglePause), keyEquivalent: "p")
         pause.target = self
-        let effects = menu.addItem(withTitle: Overlay.shared.enabled ? "Desligar efeitos na tela" : "Ligar efeitos na tela", action: #selector(toggleEffects), keyEquivalent: "e")
+        let effects = menu.addItem(withTitle: Overlay.shared.enabled ? localized("Desligar efeitos na tela", "Turn off screen effects", "Desactivar efectos en pantalla") : localized("Ligar efeitos na tela", "Turn on screen effects", "Activar efectos en pantalla"), action: #selector(toggleEffects), keyEquivalent: "e")
         effects.target = self
-        let voice = menu.addItem(withTitle: Voice.shared.listening ? "Parar de ouvir (⌃⌥Espaço)" : "Ouvir comandos de voz (⌃⌥Espaço)", action: #selector(toggleVoice), keyEquivalent: "v")
+        let voice = menu.addItem(withTitle: Voice.shared.listening ? localized("Parar de ouvir (⌃⌥Espaço)", "Stop listening (⌃⌥Space)", "Dejar de escuchar (⌃⌥Espacio)") : localized("Ouvir comandos de voz (⌃⌥Espaço)", "Listen for voice commands (⌃⌥Space)", "Escuchar comandos de voz (⌃⌥Espacio)"), action: #selector(toggleVoice), keyEquivalent: "v")
         voice.target = self
-        let modeNames = ["continuo": "Contínuo (ouve tudo)", "palavra": "Palavra de ativação (\"Cosmos, …\")", "segurar": "Segurar ⌃⌥Espaço para falar"]
-        let mode = menu.addItem(withTitle: "Modo de escuta: \(modeNames[Settings.voiceMode] ?? Settings.voiceMode)", action: nil, keyEquivalent: "")
+        let modeNames = ["continuo": localized("Contínuo (ouve tudo)", "Continuous (hears everything)", "Continuo (escucha todo)"), "palavra": localized("Palavra de ativação (\"Cosmos, …\")", "Wake word (\"Cosmos, …\")", "Palabra de activación (\"Cosmos, …\")"), "segurar": localized("Segurar ⌃⌥Espaço para falar", "Hold ⌃⌥Space to talk", "Mantener ⌃⌥Espacio para hablar")]
+        let mode = menu.addItem(withTitle: "\(localized("Modo de escuta", "Listening mode", "Modo de escucha")): \(modeNames[Settings.voiceMode] ?? Settings.voiceMode)", action: nil, keyEquivalent: "")
         let modes = NSMenu()
         for key in Settings.voiceModes {
             let item = modes.addItem(withTitle: modeNames[key] ?? key, action: #selector(chooseVoiceMode(_:)), keyEquivalent: "")
@@ -93,9 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = Settings.voiceMode == key ? .on : .off
         }
         mode.submenu = modes
-        let mic = menu.addItem(withTitle: "Microfone: \(Voice.inputName())" + (Voice.shared.listening ? String(format: " · nível %.0f%%", min(100, Voice.shared.peak * 400)) : ""), action: nil, keyEquivalent: "")
+        let mic = menu.addItem(withTitle: "\(localized("Microfone", "Microphone", "Micrófono")): \(Voice.inputName())" + (Voice.shared.listening ? String(format: " · %.0f%%", min(100, Voice.shared.peak * 400)) : ""), action: nil, keyEquivalent: "")
         let choices = NSMenu()
-        let system = choices.addItem(withTitle: "Padrão do sistema", action: #selector(chooseMic(_:)), keyEquivalent: "")
+        let system = choices.addItem(withTitle: localized("Padrão do sistema", "System default", "Predeterminado del sistema"), action: #selector(chooseMic(_:)), keyEquivalent: "")
         system.target = self
         system.state = Voice.chosenUID == nil ? .on : .off
         choices.addItem(.separator())
@@ -106,22 +109,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = Voice.chosenUID == input.uid ? .on : .off
         }
         choices.addItem(.separator())
-        let settings = choices.addItem(withTitle: "Ajustes de Som…", action: #selector(openSound), keyEquivalent: "")
+        let settings = choices.addItem(withTitle: localized("Ajustes de Som…", "Sound Settings…", "Ajustes de Sonido…"), action: #selector(openSound), keyEquivalent: "")
         settings.target = self
         mic.submenu = choices
         menu.addItem(.separator())
-        addChoices(to: menu, title: "Modelo: \(Settings.model == "auto" ? "automático (Sonnet 5.6)" : Settings.model)", options: Settings.models.map { ($0 == "auto" ? "Automático (Sonnet 5.6)" : $0.capitalized, $0) }, current: Settings.model, key: "model")
-        addChoices(to: menu, title: "Esforço: \(Settings.effort)", options: Settings.efforts.map { ($0, $0) }, current: Settings.effort, key: "effort")
-        addChoices(to: menu, title: "Aparência: \(Settings.panel == "icone" ? "ícone" : "painel completo")", options: [("Ícone flutuante", "icone"), ("Painel completo", "completo")], current: Settings.panel, key: "panel")
-        let sizes: [(String, Double)] = [("Pequeno", 0.65), ("Médio", 0.8), ("Grande", 1.0), ("Enorme", 1.25)]
-        addChoices(to: menu, title: String(format: "Tamanho do painel: %.0f%%", Settings.hudScale * 100), options: sizes.map { ($0.0, String($0.1)) }, current: String(Settings.hudScale), key: "hud_scale")
+        let iconName = localized("Ícone flutuante", "Floating icon", "Icono flotante")
+        let panelName = localized("Painel completo", "Full panel", "Panel completo")
+        let languageNames = ["auto": localized("Automático (idioma do Mac)", "Automatic (Mac language)", "Automático (idioma del Mac)"), "pt": "Português", "en": "English", "es": "Español"]
+        addChoices(to: menu, title: "\(localized("Idioma", "Language", "Idioma")): \(languageNames[Settings.language] ?? "")", options: SpokenLanguage.choices.map { (languageNames[$0] ?? $0, $0) }, current: Settings.language, key: "language")
+        addChoices(to: menu, title: "\(localized("Modelo", "Model", "Modelo")): \(Settings.model)", options: Settings.models.map { ($0 == "auto" ? "Auto (Sonnet 5.6)" : $0.capitalized, $0) }, current: Settings.model, key: "model")
+        addChoices(to: menu, title: "\(localized("Esforço", "Effort", "Esfuerzo")): \(Settings.effort)", options: Settings.efforts.map { ($0, $0) }, current: Settings.effort, key: "effort")
+        addChoices(to: menu, title: "\(localized("Aparência", "Appearance", "Apariencia")): \(Settings.panel == "icone" ? iconName : panelName)", options: [(iconName, "icone"), (panelName, "completo")], current: Settings.panel, key: "panel")
+        let sizes: [(String, Double)] = [(localized("Pequeno", "Small", "Pequeño"), 0.65), (localized("Médio", "Medium", "Mediano"), 0.8), (localized("Grande", "Large", "Grande"), 1.0), (localized("Enorme", "Huge", "Enorme"), 1.25)]
+        addChoices(to: menu, title: String(format: localized("Tamanho do painel: %.0f%%", "Panel size: %.0f%%", "Tamaño del panel: %.0f%%"), Settings.hudScale * 100), options: sizes.map { ($0.0, String($0.1)) }, current: String(Settings.hudScale), key: "hud_scale")
         menu.addItem(.separator())
-        let demo = menu.addItem(withTitle: "Demonstrar efeitos", action: #selector(demo), keyEquivalent: "d")
+        let demo = menu.addItem(withTitle: localized("Demonstrar efeitos", "Show the effects", "Mostrar los efectos"), action: #selector(demo), keyEquivalent: "d")
         demo.target = self
-        let last = menu.addItem(withTitle: "Última ação: \(lastActivity.prefix(60))", action: nil, keyEquivalent: "")
+        let last = menu.addItem(withTitle: "\(localized("Última ação", "Last action", "Última acción")): \(lastActivity.prefix(60))", action: nil, keyEquivalent: "")
         last.isEnabled = false
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: localized("Sair", "Quit", "Salir"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func prepareAppsAsTheyComeForward() {
@@ -155,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let pair = sender.representedObject as? [String], pair.count == 2 else { return }
         let value: Any = pair[0] == "hud_scale" ? (Double(pair[1]) ?? 0.8) : pair[1]
         try? Settings.apply([pair[0]: value])
-        Overlay.shared.say("\(sender.title) selecionado.", status: "configuração")
+        Overlay.shared.say("\(sender.title) ✓", status: localized("configuração", "settings", "configuración"))
     }
 
     @objc func chooseMic(_ sender: NSMenuItem) {
@@ -182,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func demo() {
         DispatchQueue.global().async {
             let overlay = Overlay.shared
-            overlay.say("Olá! Sou o Cosmos Vision. Quando eu estiver no controle, você vê a borda viva, o meu cursor e o que estou pensando aqui.")
+            overlay.say(localized("Olá! Sou o Cosmos Vision. Você vê aqui o que estou fazendo.", "Hi! I am Cosmos Vision. You can see here what I am doing.", "¡Hola! Soy Cosmos Vision. Aquí ves lo que estoy haciendo."))
             let screens = NSScreen.screens
             let primaryHeight = screens.first?.frame.height ?? 0
             for screen in screens {
@@ -193,8 +200,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 overlay.click(at: center)
                 Thread.sleep(forTimeInterval: 0.9)
             }
-            overlay.keys("digitando como um humano rápido", near: nil)
-            overlay.say("Posso atravessar monitores, mirar em botões e narrar cada passo em tempo real.")
+            overlay.keys(localized("digitando", "typing", "escribiendo"), near: nil)
+            overlay.say(localized("Posso atravessar monitores e mostrar cada passo.", "I can cross monitors and show each step.", "Puedo cruzar monitores y mostrar cada paso."))
         }
     }
 
@@ -215,6 +222,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Whisper.shared.stopServer()
     }
 }
+
+Setup.answerScreenCheckIfAsked()
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

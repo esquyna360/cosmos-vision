@@ -24,7 +24,10 @@ final class ModernSpeech {
     }
 
     static func locale() async -> Locale? {
-        await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "pt-BR"))
+        for candidate in SpokenLanguage.current.speechLocales {
+            if let supported = await SpeechTranscriber.supportedLocale(equivalentTo: candidate) { return supported }
+        }
+        return nil
     }
 
     static func makeTranscriber(_ locale: Locale) -> SpeechTranscriber {
@@ -175,6 +178,6 @@ final class ModernSpeech {
 
     enum SpeechError: LocalizedError {
         case unsupported
-        var errorDescription: String? { "O motor novo de fala não tem português do Brasil neste Mac." }
+        var errorDescription: String? { localized("O motor novo de fala não tem este idioma neste Mac.", "The new speech engine does not support this language on this Mac.", "El motor de voz nuevo no tiene este idioma en este Mac.") }
     }
 }

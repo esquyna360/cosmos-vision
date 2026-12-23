@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { parseTree, candidates } from './elements.mjs';
 import { resolveRoute, sessionArgs } from './models.mjs';
 import { personalPreferences } from './personal.mjs';
+import { phrase } from './phrases.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const systemPrompt = readFileSync(`${here}planner.md`, 'utf8') + personalPreferences;
@@ -408,7 +409,7 @@ export async function runPlan(desk, request, options = {}) {
     }
     const next = plan.next ?? 'done';
     if (next === 'agent') return outcome('agente', { reason: plan.reason ?? plan.say ?? '' });
-    if (next === 'done' && acted.ok) return outcome('feito', { reply: plan.say ?? 'Feito.' });
+    if (next === 'done' && acted.ok) return outcome('feito', { reply: plan.say ?? phrase('done') });
     try {
       await waitForScreen(desk, view, plan);
     } catch (error) {

@@ -5,14 +5,24 @@ final class Parakeet {
     static let shared = Parakeet()
 
     private var manager: AsrManager?
-    private var loading = false
+    private(set) var loading = false
     private(set) var failure = ""
 
     var ready: Bool { manager != nil }
 
-    func load(onFailure: @escaping () -> Void) {
-        guard manager == nil, !loading else { return }
+    private var waiting: [(Bool) -> Void] = []
+
+    func loadIfDownloaded() {
+        guard AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .ultra), version: .ultra) else { return }
+        load { _ in }
+    }
+
+    func load(_ done: @escaping (Bool) -> Void) {
+        if ready { return done(true) }
+        waiting.append(done)
+        guard !loading else { return }
         loading = true
+        failure = ""
         Task {
             do {
                 let models = try await AsrModels.downloadAndLoad(version: .ultra)
@@ -20,17 +30,22 @@ final class Parakeet {
                 _ = try await Parakeet.text(of: [Float](repeating: 0, count: 16000), with: manager)
                 await MainActor.run {
                     self.manager = manager
-                    self.loading = false
-                    self.failure = ""
+                    self.finishLoading()
                 }
             } catch {
                 await MainActor.run {
-                    self.loading = false
                     self.failure = error.localizedDescription
-                    onFailure()
+                    self.finishLoading()
                 }
             }
         }
+    }
+
+    private func finishLoading() {
+        loading = false
+        let callers = waiting
+        waiting = []
+        callers.forEach { $0(ready) }
     }
 
     func transcribe(_ clip: [Float], done: @escaping (String?, Double) -> Void) {
@@ -46,7 +61,7 @@ final class Parakeet {
         var state = TdtDecoderState.make()
         let missing = max(0, Int(Whisper.sampleRate) - clip.count)
         let padded = clip + [Float](repeating: 0, count: missing)
-        return try await manager.transcribe(padded, decoderState: &state, language: .portuguese).text
+        return try await manager.transcribe(padded, decoderState: &state, language: Language(rawValue: SpokenLanguage.current.rawValue)).text
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
@@ -54,6 +69,7 @@ final class Parakeet {
 struct LiveCaption {
     private var previous: [String] = []
     private(set) var shown = ""
+    private(set) var latest = ""
     private(set) var lastChange = 0.0
 
     mutating func add(_ text: String) -> String {
@@ -61,6 +77,7 @@ struct LiveCaption {
         let agreed = zip(words, previous).prefix { Voice.normalize($0) == Voice.normalize($1) }.count
         if Voice.normalize(previous.joined(separator: " ")) != Voice.normalize(text) { lastChange = now() }
         previous = words
+        latest = text
         let stable = words.prefix(agreed).joined(separator: " ")
         if !Voice.normalize(shown).hasPrefix(Voice.normalize(stable)) { shown = stable }
         return shown
